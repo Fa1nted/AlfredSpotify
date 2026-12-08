@@ -3,6 +3,8 @@
 Search, browse and play Spotify from an Alfred 6 window, without the Spotify app coming to the front.
 Built on Alfred 6's UI toolkit. Version 0.3.1.
 
+**Download:** [Spotify.alfredworkflow](https://github.com/Fa1nted/AlfredSpotify/raw/main/Spotify.alfredworkflow), then double-click it to install in Alfred.
+
 ## What it does
 - `sp` opens the window: your playlists (Liked Songs first) on the left, what you played recently on the right
   (double-click plays it again). Typing searches songs, artists, albums and playlists; your own playlists that match come first.
