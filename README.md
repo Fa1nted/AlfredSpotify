@@ -18,7 +18,7 @@ Built on Alfred 6's UI toolkit. Version 0.3.1.
 - Shuffle starts at a random song and turns Spotify's shuffle on; Play in a header plays in order and turns it off.
 - ⌘↩ adds a song to the queue · ⌘L adds a song or album to your Liked Songs, or removes it if it is already there ·
   ⌘O shows it in Spotify · hover or ↑↓ to select.
-- Now-playing bar at the bottom: previous, play/pause and next (or ⌘←, ⌘P, ⌘→). `splogout` signs out.
+- Now-playing bar at the bottom: shuffle, previous, play/pause, next (or ⌘←, ⌘P, ⌘→) and repeat (off, all, one song). `splogout` signs out.
 
 Playback goes through Spotify Connect to the desktop app on your Mac, so the app stays in the background.
 If Spotify isn't running it is started hidden. If Connect fails, the workflow falls back to macOS scripting

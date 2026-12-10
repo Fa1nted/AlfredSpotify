@@ -122,7 +122,7 @@ const panes = {
 
 const nowBar = {
   constraints: { region: "bottom" }, type: "view", layout: "border", padding: 10, spacing: 10,
-  background: { dark: "#00000033", light: "#0000000d" },
+  appearance: "dark", background: { dark: "#0D0D0D", light: "#0D0D0D" },
   components: [
     { id: "nowArt", type: "imageview", resize: "fill", cornerradius: 4, image: { type: "file", src: "../icon.png" }, constraints: { region: "left", position: "centre", size: { width: 34, height: 34 }, insets: { left: 4 } } },
     {
@@ -135,9 +135,11 @@ const nowBar = {
     {
       constraints: { region: "right", position: "centre", insets: { right: 6 } }, type: "view", layout: "inline", spacing: 14,
       components: [
+        iconBtn("shuffleButton", "shuffle", "Shuffle", run(["control", "shuffle"]), 14, { contenttintcolour: "secondaryLabelColor" }),
         iconBtn("prevButton", "backward.fill", "Previous (⌘←)", run(["control", "previous"])),
         iconBtn("playButton", "play.fill", "Play / pause (⌘P)", run(["control", "playpause"]), 19),
         iconBtn("nextButton", "forward.fill", "Next (⌘→)", run(["control", "next"])),
+        iconBtn("repeatButton", "repeat", "Repeat: off", run(["control", "repeat"]), 14, { contenttintcolour: "secondaryLabelColor" }),
       ],
     },
   ],
