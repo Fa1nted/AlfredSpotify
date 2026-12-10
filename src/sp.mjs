@@ -141,16 +141,16 @@ const NOW_SCRIPT = `if application "Spotify" is running then
     set s to player state as string
     if s is "stopped" then return "stopped"
     set t to current track
-    return s & tab & (name of t) & tab & (artist of t) & tab & (spotify url of t) & tab & (artwork url of t)
+    return s & tab & (name of t) & tab & (artist of t) & tab & (spotify url of t) & tab & (artwork url of t) & tab & (shuffling as string) & tab & (repeating as string)
   end tell
 end if
 return "closed"`;
 const nowPlaying = () => {
-  const [state, name = "", artist = "", uri = "", art = ""] = osa(NOW_SCRIPT).split("\t");
-  return { state: state || "closed", name, artist, uri, art };
+  const [state, name = "", artist = "", uri = "", art = "", shuf = "", rep = ""] = osa(NOW_SCRIPT).split("\t");
+  return { state: state || "closed", name, artist, uri, art, shuffle: shuf === "true", repeat: rep === "true" };
 };
 const control = (what) => {
-  const cmd = { playpause: "playpause", next: "next track", previous: "previous track" }[what];
+  const cmd = { playpause: "playpause", next: "next track", previous: "previous track", shuffle: "set shuffling to not shuffling", repeat: "set repeating to not repeating" }[what];
   if (!cmd) return;
   osa(`if application "Spotify" is running then
   tell application "Spotify" to ${cmd}
@@ -270,6 +270,22 @@ const merge = (...parts) => {
 const ROW_DEFAULTS = { "rowArt.cornerradius": 5, "rowArt.contenttintcolour": "secondaryLabelColor", "rowArt.background": null };
 const list = (rows, { select = true } = {}) => merge(upd({ results: { data: { src: rows.map((r) => ({ ...ROW_DEFAULTS, ...r })) } } }), select && { functions: { ids: { results: ["selectfirst"] } } });
 
+/** Repeat has three modes (off, all, one). The desktop app only reports on/off, so "one" is remembered here. */
+const REPEAT_FILE = join(DATA, "repeat-mode");
+const repeatMode = (on) => {
+  if (!on) { try { writeFileSync(REPEAT_FILE, "off"); } catch {} return "off"; }
+  try { return readFileSync(REPEAT_FILE, "utf8") === "track" ? "track" : "context"; } catch { return "context"; }
+};
+const repeatIcon = (mode) => ({ image: { type: "symbol", src: mode === "track" ? "repeat.1" : "repeat", size: { height: 14 } }, contenttintcolour: mode === "off" ? "secondaryLabelColor" : "systemGreenColor", tooltip: { off: "Repeat: off", context: "Repeat: all", track: "Repeat: this song" }[mode] });
+/** Off -> repeat all -> repeat one -> off. Uses the Web API; falls back to the app's on/off toggle if it can't. */
+const cycleRepeat = async () => {
+  try {
+    const cur = await api("/me/player");
+    const next = { off: "context", context: "track", track: "off" }[cur.repeat_state || "off"] || "context";
+    await api("/me/player/repeat", { method: "PUT", query: { state: next } });
+    writeFileSync(REPEAT_FILE, next);
+  } catch (e) { log(`repeat: ${e.message}`); control("repeat"); }
+};
 const nowBar = async () => {
   const n = nowPlaying();
   if (n.state === "closed" || n.state === "stopped" || !n.name) {
@@ -281,6 +297,8 @@ const nowBar = async () => {
     nowTitle: { text: n.name },
     nowArtist: { text: n.artist + (n.state === "paused" ? "  ·  paused" : "") },
     playButton: { image: { type: "symbol", src: n.state === "playing" ? "pause.fill" : "play.fill" } },
+    shuffleButton: { contenttintcolour: n.shuffle ? "systemGreenColor" : "secondaryLabelColor" },
+    repeatButton: repeatIcon(repeatMode(n.repeat)),
   }, true));
 };
 
@@ -453,7 +471,7 @@ const ui = {
   },
 
   /** ⌘P / ⌘→ / ⌘← and the bar's buttons. */
-  async control([what = ""]) { control(what); await sleep(process.env.SP_NO_OSA ? 0 : 250); return nowBar(); },
+  async control([what = ""]) { if (what === "repeat") await cycleRepeat(); else control(what); await sleep(process.env.SP_NO_OSA ? 0 : what === "repeat" || what === "shuffle" ? 500 : 250); return nowBar(); },
 
   /** ⌘O: show the item in the Spotify app. */
   async reveal([uri = ""]) {
