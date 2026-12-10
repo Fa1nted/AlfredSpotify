@@ -8,6 +8,8 @@ Built on Alfred 6's UI toolkit. Version 0.3.1.
 ## What it does
 - `sp` opens the window: your playlists (Liked Songs first) on the left, what you played recently on the right
   (double-click plays it again). Typing searches songs, artists, albums and playlists; your own playlists that match come first.
+- The right-hand pane has two tabs: **Recently played** and **Queue** (what plays next). Each song has a ⊕ button that adds it to your
+  Liked Songs (it turns into a green ✓; click again to remove it).
 - ↩ on a song plays it (its album keeps playing afterwards) and closes the window.
 - ↩ on an artist opens their page: popular songs first, then albums and singles. ↩ on an album there opens its track list.
 - ↩ on a playlist (or Liked Songs) opens it, with Shuffle at the top. ⌥↩ plays any row straight away without opening it.

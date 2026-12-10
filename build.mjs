@@ -15,9 +15,9 @@ const key = (shortcut, action) => ({ shortcut, action });
 const fn = (id, ...names) => ({ type: "json", src: { functions: { ids: { [id]: names } } } });
 const UID = "{value:results.selected.uid}", CTX = "{value:results.selected.ctx}";
 const lab = (id, extra = {}) => ({ id, type: "label", text: "", ...extra });
-const iconBtn = (id, symbol, tip, action, size = 15) => ({
+const iconBtn = (id, symbol, tip, action, size = 15, extra = {}) => ({
   id, type: "button", bordered: false, tooltip: tip, image: { type: "symbol", src: symbol, size: { height: size } },
-  constraints: { position: "centre" }, events: [on("actioned", action)],
+  constraints: { position: "centre" }, ...extra, events: [on("actioned", action)],
 });
 
 const search = {
@@ -41,7 +41,7 @@ const search = {
 };
 
 const HINT_TIP = "↩ Play, or open an artist or playlist   ⌥↩ Play without opening   ⌘↩ Add to queue   ⌘L Add to Liked Songs   ⌘O Open in Spotify";
-const header = (id, text) => lab(id, { text, colour: "secondaryLabelColor", font: { size: 11.5, weight: "semibold" }, constraints: { region: "top", size: { width: 260 }, insets: { left: 18, top: 2 } } });
+const header = (id, text) => lab(id, { text, colour: "secondaryLabelColor", font: { size: 11.5, weight: "semibold" }, constraints: { region: "top", size: { width: 260 }, insets: { left: 18, top: 8 } } });
 const results = {
   constraints: { region: "centre" }, id: "results", type: "dataview", padding: 8, spacing: 2,
   placeholder: "",
@@ -94,18 +94,28 @@ const recent = {
             lab("recSubtitle", { linebreak: "truncatetail", font: { size: 11 }, constraints: { size: { height: 14 } } }),
           ],
         },
+        { ...iconBtn("recLike", "plus.circle", "Add to Liked Songs", run(["like", "{data:uid}"]), 17, { contenttintcolour: "secondaryLabelColor" }), constraints: { region: "right", position: "centre" } },
       ],
     },
   },
+};
+// Tabs over the right pane: Recently played / Queue (the script restyles them to show which one is open).
+const paneTab = (id, text, mode, active) => ({
+  id, type: "button", bordered: false, text, font: { size: 12, weight: active ? "semibold" : "regular" },
+  contenttintcolour: active ? "labelColor" : "secondaryLabelColor", events: [on("actioned", run(["pane", mode], { async: true }))],
+});
+const paneTabs = {
+  id: "paneTabs", type: "view", layout: "inline", spacing: 14, constraints: { region: "top", insets: { left: 10, top: 8 } },
+  components: [paneTab("tabRecent", "Recently played", "recent", true), paneTab("tabQueue", "Queue", "queue", false)],
 };
 const panes = {
   constraints: { region: "centre" }, type: "view", layout: "border",
   components: [
     { constraints: { region: "centre" }, type: "view", layout: "border", components: [header("topSlot", "Your playlists"), results] },
     {
-      constraints: { region: "right", size: { width: 300 } }, type: "view", layout: "border",
+      constraints: { region: "right", size: { width: 300 } }, type: "view", layout: "border", cornerradius: 12, cliptobounds: true,
       background: { dark: "#FFFFFF08", light: "#00000006" },
-      components: [header("recentHeader", "Recently played"), recent],
+      components: [paneTabs, recent],
     },
   ],
 };
