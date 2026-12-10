@@ -362,15 +362,117 @@ const loginSheet = (msg = "") => sheet("loginSheet", [
     btn("Sign In", [{ type: "json", src: upd({ sheetStatus: { text: "Waiting for the browser…", colour: "secondaryLabelColor" } }) }, script(["login"], { async: true })]),
   ),
 ]);
+// ───────────── settings: playlist order and extra keyboard shortcuts ─────────────
+const UI_JSON = fileURLToPath(new URL("../spotify.alfredui/ui.json", import.meta.url));
+const SORT_CHOICES = [["spotify", "Spotify's own order"], ["recent", "Recently played first"], ["alpha", "A to Z"]];
+const TAKEN = new Set("ACVXZQWHMLOP".split("")); // system / text editing / already used by this window
+const KEY_CHOICES = [
+  ...[..."BDEFGIJKNRSTUY"].filter((l) => !TAKEN.has(l)).map((l) => `⌘${l}`),
+  "⌃J", "⌃K", "⌃N", "⌃P", "⌃U", "⌃D",
+];
+const NONE = "none";
+const SHORTCUT_ROLES = [
+  { id: "next", label: "Next result (down)", plain: "↓", match: (e) => e.action?.src?.functions?.ids?.results?.[0] === "selectnext", make: (k) => ({ shortcut: k, action: { type: "json", src: { functions: { ids: { results: ["selectnext"] } } } } }) },
+  { id: "prev", label: "Previous result (up)", plain: "↑", match: (e) => e.action?.src?.functions?.ids?.results?.[0] === "selectprevious", make: (k) => ({ shortcut: k, action: { type: "json", src: { functions: { ids: { results: ["selectprevious"] } } } } }) },
+  { id: "back", label: "Back", plain: "⌘[", match: (e) => e.action?.type === "script" && e.action?.args?.[0] === "back", make: (k) => ({ shortcut: k, action: script(["back", "{var:nav}", "{value:searchField.text}"]) }) },
+];
+const readUi = () => JSON.parse(readFileSync(UI_JSON, "utf8"));
+/** The extra key currently set for each role (the built-in ↑ ↓ ⌘[ stay as they are), or NONE. */
+const extraKeys = (d = readUi()) => Object.fromEntries(SHORTCUT_ROLES.map((r) => [r.id, d.window.root.shortcuts.find((e) => e.shortcut !== r.plain && r.match(e))?.shortcut || NONE]));
+const settingsSheet = (msg = "") => {
+  const cur = extraKeys();
+  const keyPicker = (r) => [
+    label(r.label, { font: { size: 12, weight: "medium" } }),
+    { id: `pick_${r.id}`, type: "picker", selected: cur[r.id], items: [{ text: "None", value: NONE }, ...KEY_CHOICES.map((k) => ({ text: k, value: k }))], constraints: { size: { width: 120 } } },
+  ];
+  return sheet("settingsSheet", [
+    label("Settings", { font: { size: 17, weight: "semibold" } }),
+    label("Playlist order", { font: { size: 13, weight: "semibold" } }),
+    { id: "pick_sort", type: "picker", selected: conf().sort || "spotify", items: SORT_CHOICES.map(([value, text]) => ({ text, value })), constraints: { size: { width: 220 } } },
+    muted("Liked Songs always stays first. Takes effect straight away."),
+    label("Extra keyboard shortcuts", { font: { size: 13, weight: "semibold" } }),
+    label("Changes take effect after you close this window and open it again.", { colour: "systemOrangeColor", linebreak: "wordwrap", font: { size: "small", weight: "medium" }, constraints: { size: { width: 380 } } }),
+    muted("Optional keys for moving through the list and going back. ↑ ↓ and ⌘[ always keep working."),
+    ...SHORTCUT_ROLES.flatMap(keyPicker),
+    label(msg, { id: "sheetStatus", colour: "systemRedColor", linebreak: "wordwrap", font: { size: "small" }, constraints: { size: { width: 380 } } }),
+    { type: "view", layout: "border", constraints: { size: { width: 380 } }, components: [
+      { constraints: { region: "left" }, ...btn("Sign Out", [closeSheet("settingsSheet"), script(["signout"])]) },
+      { ...buttons(
+        btn("Cancel", closeSheet("settingsSheet")),
+        btn("Save", [
+          { type: "json", variables: { k_next: "{value:pick_next.selected.value}", k_prev: "{value:pick_prev.selected.value}", k_back: "{value:pick_back.selected.value}", k_sort: "{value:pick_sort.selected.value}" } },
+          closeSheet("settingsSheet"),
+          script(["settings-save", "{var:k_next}", "{var:k_prev}", "{var:k_back}", "{var:k_sort}"]),
+        ]),
+      ), constraints: { region: "right" } },
+    ] },
+  ]);
+};
 const authGate = () => (!conf().client_id ? setupSheet() : !readTokens()?.refresh ? loginSheet() : null);
 
 // ───────────── window commands (print an Alfred UI JSON action) ─────────────
+/** Playlist uri -> time it was last played (your 50 most recent plays, cached 2 min, plus playlists started from here). */
+const PLAYED = join(DATA, "playlist-played.json"); // playlists started from this workflow: uri -> time
+const readPlayed = () => { try { return JSON.parse(readFileSync(PLAYED, "utf8")); } catch { return {}; } };
+const notePlayed = (uri) => { try { writeFileSync(PLAYED, JSON.stringify({ ...readPlayed(), [uri]: Date.now() }), { mode: 0o600 }); } catch {} };
+const lastPlayed = async () => {
+  const local = readPlayed();
+  const merged = (m) => { const o = { ...m }; for (const [k, v] of Object.entries(local)) o[k] = Math.max(o[k] || 0, v); return o; };
+  const f = join(DATA, "playlist-recency.json");
+  try { const c = JSON.parse(readFileSync(f, "utf8")); if (Date.now() - c.at < 2 * 60_000) return merged(c.map); } catch {}
+  const map = {};
+  try {
+    const j = await api("/me/player/recently-played", { query: { limit: 50 } });
+    for (const it of j.items || []) {
+      const u = it?.context?.uri;
+      if (u && /^spotify:playlist:/.test(u) && !map[u]) map[u] = Date.parse(it.played_at) || 0; // newest play first
+    }
+    writeFileSync(f, JSON.stringify({ at: Date.now(), map }), { mode: 0o600 });
+  } catch (e) { log(`recency: ${e.message}`); }
+  return merged(map);
+};
 const home = async () => {
-  const items = await myPlaylists();
+  const all = await myPlaylists();
+  // Liked Songs stays first. Setting "sort": spotify (default, Spotify's own order) | recent | alpha.
+  const [liked, ...rest] = all;
+  const mode = conf().sort || "spotify";
+  let ordered = rest;
+  if (mode === "alpha") ordered = [...rest].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
+  else if (mode === "recent") {
+    const seen = await lastPlayed();
+    ordered = rest.map((p, i) => ({ p, i })).sort((a, b) => (seen[b.p.uri] || 0) - (seen[a.p.uri] || 0) || a.i - b.i).map((x) => x.p);
+  }
+  const items = [liked, ...ordered];
   const art = await fetchArt(items.map((i) => i.img));
   return items.map((i) => rowOf(i, art));
 };
 const ui = {
+  /** Gear button: open the settings sheet. */
+  settings() { return settingsSheet(); },
+
+  /** Save the playlist order, and write the extra keys into ui.json (Alfred reads it when the window next opens). */
+  async "settings-save"([next = NONE, prev = NONE, back = NONE, sort = "spotify"]) {
+    const keys = { next, prev, back };
+    const chosen = Object.values(keys).filter((k) => k !== NONE);
+    if (chosen.some((k) => !KEY_CHOICES.includes(k)) || new Set(chosen).size !== chosen.length) return merge(settingsSheet("Pick different keys for each action."), { sound: { src: "Basso" } });
+    if (SORT_CHOICES.some(([v]) => v === sort)) saveConf({ ...conf(), sort });
+    const d = readUi();
+    const sc = d.window.root.shortcuts;
+    for (const r of SHORTCUT_ROLES) {
+      const i = sc.findIndex((e) => e.shortcut !== r.plain && r.match(e));
+      if (i >= 0) sc.splice(i, 1);
+      if (keys[r.id] !== NONE) sc.push(r.make(keys[r.id]));
+    }
+    writeFileSync(UI_JSON, JSON.stringify(d, null, 2));
+    return merge(list(await home()), status("Saved. Shortcut changes apply when you close and reopen the window."));
+  },
+
+  /** Settings sheet: forget the sign-in, then show the sign-in sheet. */
+  signout() {
+    dropTokens(); rm(PLAYLISTS); saveConf({ ...conf(), user_id: undefined });
+    return merge(list([]), status("Signed out"), authGate() || loginSheet());
+  },
+
   /** Window opened (optionally with text typed after the keyword). */
   async init([query = ""]) {
     const gate = authGate();
@@ -731,6 +833,8 @@ const playInBackground = async (target, ctxIn = "", mode = "") => {
     await api("/me/player/play", { method: "PUT", query: { device_id: dev.id }, body });
     if (mode) await api("/me/player/shuffle", { method: "PUT", query: { state: mode === "shuffle", device_id: dev.id } }).catch((e) => log(`shuffle: ${e.message}`));
     log(`played via Connect on ${dev.type}`);
+    const pl = [body.context_uri, ctx].find((x) => /^spotify:playlist:/.test(x || ""));
+    if (pl) notePlayed(pl);
   } catch (e) {
     log(`Connect play failed (${e.message}); using the app instead`);
     playUri(u, ctx);

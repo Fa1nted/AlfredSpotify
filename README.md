@@ -11,6 +11,8 @@ Built on Alfred 6's UI toolkit. Version 0.3.1.
 - ↩ on a song plays it (its album keeps playing afterwards) and closes the window.
 - ↩ on an artist opens their page: popular songs first, then albums and singles. ↩ on an album there opens its track list.
 - ↩ on a playlist (or Liked Songs) opens it, with Shuffle at the top. ⌥↩ plays any row straight away without opening it.
+- The gear at the right of the search field opens **Settings**: the order of your playlists (Spotify's own, recently played first, or A to Z),
+  optional extra keys for moving up and down and going back (they apply the next time you open the window), and Sign Out.
 - Pages have a header made from the cover art (a blurred backdrop, made once with macOS Core Image and cached),
   with Play, Shuffle and Back. ‹ Back or ⌘[ goes one page back; typing searches again.
 - Shuffle starts at a random song and turns Spotify's shuffle on; Play in a header plays in order and turns it off.

@@ -15,9 +15,9 @@ const key = (shortcut, action) => ({ shortcut, action });
 const fn = (id, ...names) => ({ type: "json", src: { functions: { ids: { [id]: names } } } });
 const UID = "{value:results.selected.uid}", CTX = "{value:results.selected.ctx}";
 const lab = (id, extra = {}) => ({ id, type: "label", text: "", ...extra });
-const iconBtn = (id, symbol, tip, action, size = 15) => ({
+const iconBtn = (id, symbol, tip, action, size = 15, extra = {}) => ({
   id, type: "button", bordered: false, tooltip: tip, image: { type: "symbol", src: symbol, size: { height: size } },
-  constraints: { position: "centre" }, events: [on("actioned", action)],
+  constraints: { position: "centre" }, ...extra, events: [on("actioned", action)],
 });
 
 const search = {
@@ -37,6 +37,7 @@ const search = {
         lab("statusLabel", { textalign: "right", colour: "secondaryLabelColor", font: { size: 12 }, constraints: { region: "right", position: "centre", size: { width: 170 }, insets: { right: 10 } } }),
       ],
     },
+    { ...iconBtn("settingsButton", "gearshape", "Settings", run(["settings"]), 17, { contenttintcolour: "secondaryLabelColor" }), constraints: { region: "right", position: "centre" } },
   ],
 };
 
