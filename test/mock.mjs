@@ -2,6 +2,7 @@
 import { createServer } from "node:http";
 import { writeFileSync, appendFileSync } from "node:fs";
 const LOG = process.env.MOCK_LOG;
+const REPEAT = { state: "off" };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 let base;
 const img = (n) => [{ url: `${base}/img/${n}.jpg`, width: 64, height: 64 }, { url: `${base}/img/${n}-big.jpg`, width: 640, height: 640 }];
@@ -68,6 +69,15 @@ const server = createServer(async (req, res) => {
       playlists: { items: [null, { uri: "spotify:playlist:p9", name: "This Is Daft Punk", owner: { display_name: "Spotify" }, images: img("p9") }] },
     });
   }
+  if (u.pathname === "/v1/me/player/queue" && req.method === "GET") {
+    if (process.env.MOCK_QUEUEFAIL_FILE && (await import("node:fs")).existsSync(process.env.MOCK_QUEUEFAIL_FILE)) return json(res, 404, { error: { status: 404, message: "No active device" } });
+    return json(res, 200, { currently_playing: null, queue: [
+      { type: "track", uri: "spotify:track:t2", name: "One More Time", artists: [{ name: "Daft Punk" }], album: { images: img("dis") } },
+      { type: "episode", uri: "spotify:episode:e1", name: "Episode 1", show: { name: "A Podcast" }, images: [] },
+    ] });
+  }
+  if (u.pathname === "/v1/me/player" && req.method === "GET") return json(res, 200, { is_playing: true, repeat_state: REPEAT.state, shuffle_state: false });
+  if (u.pathname === "/v1/me/player/repeat" && req.method === "PUT") { REPEAT.state = u.searchParams.get("state"); res.writeHead(204).end(); return; }
   if (u.pathname === "/v1/me/player/queue" && req.method === "POST") { res.writeHead(204).end(); return; }
   if (u.pathname === "/v1/me/player/recently-played") {
     const t = (id, name, ago) => ({ track: { uri: `spotify:track:${id}`, name, artists: [{ name: "Daft Punk" }], album: { uri: "spotify:album:al1", images: img("al1") } }, played_at: new Date(Date.now() - ago * 1000).toISOString(), context: { uri: "spotify:playlist:p1", type: "playlist" } });

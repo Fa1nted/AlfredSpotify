@@ -1,7 +1,7 @@
 set -e
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
-export MOCK_DEVICES_FILE=$T/devices MOCK_LIBSCOPE_FILE=$T/libscope; echo mac > $T/devices
+export MOCK_DEVICES_FILE=$T/devices MOCK_LIBSCOPE_FILE=$T/libscope MOCK_QUEUEFAIL_FILE=$T/queuefail; echo mac > $T/devices
 export SP_MARKET=NL SP_DATA=$T/data SP_KEYFILE=$T/tokens.json SP_NO_OSA=1 SP_NO_BROWSER=1 SP_TEST_ART=1 SP_PORT=$((40000 + RANDOM % 9000)) MOCK_LOG=$T/mock.log MOCK_URL=$T/url
 node test/mock.mjs & MOCK=$!; trap "kill $MOCK 2>/dev/null" EXIT
 for i in $(seq 1 50); do test -s $T/url && break; sleep 0.1; done
@@ -152,6 +152,22 @@ s=json.dumps(d['replace']);assert 'Liked Songs' in s and 'assets/liked.jpg' in s
 : > $MOCK_LOG; SP_SYNC_PLAY=1 $s open shuffle "liked#2" >/dev/null; grep -q 'PLAY.*"context_uri":"spotify:user:clay:collection","offset":{"position":[01]}' $MOCK_LOG
 : > $MOCK_LOG; SP_SYNC_PLAY=1 $s play spotify:track:t1 liked >/dev/null; grep -q 'PLAY.*"context_uri":"spotify:user:clay:collection","offset":{"uri":"spotify:track:t1"}' $MOCK_LOG
 SP_DEBOUNCE=0 $s search "daft" | j "r=[x for x in d['update']['ids']['results']['data']['src'] if x['uid']=='spotify:artist:ar1'][0];assert r['rowArt.cornerradius']==18"
+echo "10h right pane: Queue tab (episodes get no + button, double-click does nothing), + / ✓ follows Liked Songs"
+$s pane queue | j "
+i=d['update']['ids'];r=i['recent']['data']['src']
+assert [(x['recTitle.text'],x['recLike.hidden'],x['ctx']) for x in r]==[('One More Time',False,'queue'),('Episode 1',True,'queue')],r
+assert i['tabQueue']['font']['weight']=='semibold' and i['tabRecent']['font']['weight']=='regular'"
+python3 -c "import json;assert json.load(open('$SP_DATA/config.json'))['pane']=='queue'"
+$s play spotify:track:t2 queue | j "assert d=={}"
+$s queue spotify:track:t2 | j "assert d['update']['ids']['statusLabel']['text']=='Added to queue' and 'recent' in d['update']['ids']"
+touch $T/queuefail; $s pane queue | j "r=d['update']['ids']['recent']['data']['src'];assert r[0]['recTitle.text']==\"Couldn't load the queue\" and d['update']['ids']['tabQueue']['font']['weight']=='semibold'"; rm $T/queuefail
+$s pane recent | j "r=d['update']['ids']['recent']['data']['src'];assert r[0]['uid']=='spotify:track:t1' and r[0]['recLike.image.src']=='plus.circle' and d['update']['ids']['tabRecent']['font']['weight']=='semibold'"
+$s like spotify:track:t1 | j "i=d['update']['ids'];assert i['statusLabel']['text'].endswith('Added to Liked Songs');r=i['recent']['data']['src'];assert r[0]['recLike.image.src']=='checkmark.circle.fill' and r[0]['recLike.contenttintcolour']=='systemGreenColor'"
+$s like spotify:track:t1 | j "assert d['update']['ids']['recent']['data']['src'][0]['recLike.image.src']=='plus.circle'"
+echo "10i bar: repeat cycles off -> all -> one -> off through the Web API; shuffle and repeat state shown"
+for want in context track off; do $s control repeat >/dev/null; grep -q "PUT /v1/me/player/repeat?state=$want" $MOCK_LOG; done
+SP_FAKE_NOW=$'playing\tGet Lucky\tDaft Punk\tspotify:track:t1\t\ttrue\tfalse' $s tick | j "i=d['update']['ids'];assert i['shuffleButton']['contenttintcolour']=='systemGreenColor' and i['repeatButton']['tooltip']=='Repeat: off'"
+SP_FAKE_NOW=$'playing\tGet Lucky\tDaft Punk\tspotify:track:t1\t\tfalse\ttrue' $s tick | j "i=d['update']['ids'];assert i['shuffleButton']['contenttintcolour']=='secondaryLabelColor' and i['repeatButton']['tooltip']=='Repeat: all'"
 echo "11 expired token: refreshed once (rotating refresh token kept), request retried"
 python3 -c "import json;t=json.load(open('$SP_KEYFILE'));t['access']='expired';t['expires']=9e15;json.dump(t,open('$SP_KEYFILE','w'))"
 SP_DEBOUNCE=0 $s search "lucky" | j "assert len(d['update']['ids']['results']['data']['src'])>=4"

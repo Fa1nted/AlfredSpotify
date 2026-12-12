@@ -273,7 +273,7 @@ const list = (rows, { select = true } = {}) => merge(upd({ results: { data: { sr
 /** Repeat has three modes (off, all, one). The desktop app only reports on/off, so "one" is remembered here. */
 const REPEAT_FILE = join(DATA, "repeat-mode");
 const repeatMode = (on) => {
-  if (!on) { try { writeFileSync(REPEAT_FILE, "off"); } catch {} return "off"; }
+  if (!on) { try { if (!existsSync(REPEAT_FILE) || readFileSync(REPEAT_FILE, "utf8") !== "off") writeFileSync(REPEAT_FILE, "off"); } catch {} return "off"; }
   try { return readFileSync(REPEAT_FILE, "utf8") === "track" ? "track" : "context"; } catch { return "context"; }
 };
 const repeatIcon = (mode) => ({ image: { type: "symbol", src: mode === "track" ? "repeat.1" : "repeat", size: { height: 14 } }, contenttintcolour: mode === "off" ? "secondaryLabelColor" : "systemGreenColor", tooltip: { off: "Repeat: off", context: "Repeat: all", track: "Repeat: this song" }[mode] });
@@ -369,7 +369,9 @@ const tabStyle = (on) => ({ contenttintcolour: on ? "labelColor" : "secondaryLab
 const recentUpdate = async () => {
   try {
     const mode = paneMode();
-    const rows = mode === "queue" ? await queueRows() : await recentRows();
+    const rows = mode === "queue"
+      ? await queueRows().catch((e) => { log(`queue: ${e.message}`); return [{ uid: "note", ctx: "", "recArt.image.type": "symbol", "recArt.image.src": "exclamationmark.circle", "recTitle.text": "Couldn't load the queue", "recSubtitle.text": "Start playing something in Spotify first", "recLike.hidden": true }]; })
+      : await recentRows();
     return merge(upd({ recent: { data: { src: rows } } }), upd({ tabRecent: tabStyle(mode === "recent"), tabQueue: tabStyle(mode === "queue") }));
   } catch (e) { log(`recent: ${e.message}`); return {}; }
 };

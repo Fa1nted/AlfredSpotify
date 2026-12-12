@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync, copyFileSync, chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-const VERSION = "0.3.1";
+const VERSION = "0.4.0";
 const BUNDLE = "nl.deproductbuilder.alfredspotify";
 const OUT = new URL("./dist/Spotify/", import.meta.url).pathname;
 rmSync(OUT, { recursive: true, force: true });
@@ -122,7 +122,7 @@ const panes = {
 
 const nowBar = {
   constraints: { region: "bottom" }, type: "view", layout: "border", padding: 10, spacing: 10,
-  appearance: "dark", background: { dark: "#0D0D0D", light: "#0D0D0D" },
+  background: { dark: "#00000033", light: "#0000000d" },
   components: [
     { id: "nowArt", type: "imageview", resize: "fill", cornerradius: 4, image: { type: "file", src: "../icon.png" }, constraints: { region: "left", position: "centre", size: { width: 34, height: 34 }, insets: { left: 4 } } },
     {

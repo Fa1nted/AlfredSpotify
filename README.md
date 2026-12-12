@@ -1,7 +1,7 @@
 # Spotify for Alfred 6
 
 Search, browse and play Spotify from an Alfred 6 window, without the Spotify app coming to the front.
-Built on Alfred 6's UI toolkit. Version 0.3.1.
+Built on Alfred 6's UI toolkit. Version 0.4.0.
 
 **Download:** [Spotify.alfredworkflow](https://github.com/Fa1nted/AlfredSpotify/raw/main/Spotify.alfredworkflow), then double-click it to install in Alfred.
 
