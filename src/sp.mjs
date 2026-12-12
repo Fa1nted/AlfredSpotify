@@ -253,7 +253,7 @@ const resolveUri = async (uri) => (uri === "liked" ? `spotify:user:${await userI
 // ───────────── window output helpers ─────────────
 const HINT = "⌘L Like  ·  ⌘↩ Queue";
 const slot = (component) => ({ replace: { ids: { topSlot: { id: "topSlot", constraints: { region: "top" }, ...component } } } });
-const heading = (text) => merge(slot({ type: "label", text, colour: "secondaryLabelColor", font: { size: 11.5, weight: "semibold" }, constraints: { region: "top", size: { width: 260 }, insets: { left: 18, top: 2 } } }), { variables: { nav: "" } });
+const heading = (text) => merge(slot({ type: "label", text, colour: "secondaryLabelColor", font: { size: 11.5, weight: "semibold" }, constraints: { region: "top", size: { width: 260 }, insets: { left: 18, top: 8 } } }), { variables: { nav: "" } });
 const upd = (ids, relayout = false) => ({ update: { ids, ...(relayout && { relayout: true }) } });
 const status = (text, colour = "secondaryLabelColor") => upd({ statusLabel: { text, colour } }, true);
 const script = (args, extra = {}) => ({ type: "script", src: "../bin/sp", args, ...extra });
@@ -307,19 +307,53 @@ const recentRows = async () => {
     items.push({ uri: t.uri, ctx: c, name: t.name, sub: `${t.artists?.map((a) => a.name).join(", ") || ""}  ·  ${ago(it.played_at)}`, img: smallest(t.album?.images) });
     if (items.length >= 20) break;
   }
-  const art = await fetchArt(items.map((i) => i.img));
+  return paneRows(items);
+};
+/** Which of these songs are in your Liked Songs: { uri: true/false }. Empty if Spotify won't say. */
+const savedSet = async (uris) => {
+  if (!uris.length) return {};
+  try {
+    const r = await api("/me/library/contains", { query: { uris: uris.join(",") } });
+    const flags = Array.isArray(r) ? r : uris.map((u) => r?.[u] === true);
+    return Object.fromEntries(uris.map((u, i) => [u, flags[i] === true]));
+  } catch (e) { log(`saved check: ${e.message}`); return {}; }
+};
+/** Rows for the right-hand pane (recently played or queue): artwork, text and the + / ✓ button. */
+const paneRows = async (items, ctxOverride = "") => {
+  const [art, saved] = await Promise.all([fetchArt(items.map((i) => i.img)), savedSet(items.map((i) => i.uri).filter((u) => /^spotify:track:/.test(u)))]);
   return items.map((i) => ({
-    uid: i.uri, ctx: i.ctx,
+    uid: i.uri, ctx: ctxOverride || i.ctx,
     "recArt.image.type": art[i.img] ? "file" : "symbol",
     "recArt.image.src": art[i.img] || "music.note",
     "recTitle.text": i.name,
     "recSubtitle.text": i.sub,
+    "recCell.tooltip": ctxOverride ? "" : "Double-click to play again",
+    "recLike.hidden": !/^spotify:track:/.test(i.uri),
+    "recLike.image.src": saved[i.uri] ? "checkmark.circle.fill" : "plus.circle",
+    "recLike.contenttintcolour": saved[i.uri] ? "systemGreenColor" : "secondaryLabelColor",
+    "recLike.tooltip": saved[i.uri] ? "In Liked Songs (click to remove)" : "Add to Liked Songs",
   }));
 };
+/** Up next, from Spotify's queue. Double-clicking does nothing here: the Web API can't jump inside the queue. */
+const queueRows = async () => {
+  const j = await api("/me/player/queue");
+  const items = (j.queue || []).filter((t) => t?.uri).slice(0, 25).map((t) => ({
+    uri: t.uri, name: t.name,
+    sub: t.type === "episode" ? t.show?.name || "Episode" : t.artists?.map((a) => a.name).join(", ") || "",
+    img: smallest(t.album?.images || t.images),
+  }));
+  if (!items.length) return [{ uid: "note", ctx: "", "recArt.image.type": "symbol", "recArt.image.src": "text.line.first.and.arrowtriangle.forward", "recTitle.text": "Queue is empty", "recSubtitle.text": "⌘↩ on a song adds it here", "recLike.hidden": true }];
+  return paneRows(items, "queue");
+};
 const needScopeRow = { uid: "signin", ctx: "", "recArt.image.type": "symbol", "recArt.image.src": "person.crop.circle.badge.plus", "recTitle.text": "Sign in once more", "recSubtitle.text": "Double-click to show what you played recently" };
+const paneMode = () => (conf().pane === "queue" ? "queue" : "recent");
+const tabStyle = (on) => ({ contenttintcolour: on ? "labelColor" : "secondaryLabelColor", font: { size: 12, weight: on ? "semibold" : "regular" } });
 const recentUpdate = async () => {
-  try { return upd({ recent: { data: { src: await recentRows() } } }); }
-  catch (e) { log(`recent: ${e.message}`); return {}; }
+  try {
+    const mode = paneMode();
+    const rows = mode === "queue" ? await queueRows() : await recentRows();
+    return merge(upd({ recent: { data: { src: rows } } }), upd({ tabRecent: tabStyle(mode === "recent"), tabQueue: tabStyle(mode === "queue") }));
+  } catch (e) { log(`recent: ${e.message}`); return {}; }
 };
 
 // Sheets: setup (Client ID) and sign-in.
@@ -419,7 +453,7 @@ const ui = {
   /** ↩: close at once; a background helper starts playback (see playInBackground). */
   async play([uri = "", ctx = "", mode = ""]) {
     if (uri === "signin") return loginSheet("Sign in once more to show what you played recently.");
-    if (uri === "note") return {};
+    if (uri === "note" || ctx === "queue") return {};
     if (!validTarget(uri)) return {};
     if (!["", "shuffle", "inorder"].includes(mode)) mode = "";
     const c = ctx === "liked" || validUri(ctx) ? ctx : "";
@@ -432,7 +466,7 @@ const ui = {
   async queue([uri = ""]) {
     if (!/^spotify:(track|episode):/.test(uri)) return merge(status("Only songs can be queued", "systemOrangeColor"), { sound: { src: "Funk" } });
     await api("/me/player/queue", { method: "POST", query: { uri } });
-    return status("Added to queue");
+    return merge(status("Added to queue"), paneMode() === "queue" && (await recentUpdate()));
   },
 
   /** ⌘L: save the selected song (or album) to your library, or remove it if it is already there. */
@@ -445,7 +479,7 @@ const ui = {
       const saved = Array.isArray(contains) ? contains[0] === true : contains?.[uri] === true;
       await api("/me/library", { method: saved ? "DELETE" : "PUT", query: { uris: uri } });
       const song = uri.startsWith("spotify:track:");
-      return status(saved ? (song ? "Removed from Liked Songs" : "Removed from your library") : (song ? "♥ Added to Liked Songs" : "♥ Saved to your library"));
+      return merge(song && (await recentUpdate()), status(saved ? (song ? "Removed from Liked Songs" : "Removed from your library") : (song ? "♥ Added to Liked Songs" : "♥ Saved to your library")));
     } catch (e) {
       if (/scope|forbidden|permission/i.test(e.message)) return loginSheet("Sign in once more to allow saving to Liked Songs.");
       throw e;
@@ -464,6 +498,9 @@ const ui = {
 
   /** Async after open: the recently played pane. */
   async recent() { return authGate() ? {} : recentUpdate(); },
+
+  /** Right pane tabs: "recent" or "queue". */
+  async pane([mode = ""]) { saveConf({ ...conf(), pane: mode === "queue" ? "queue" : "recent" }); return authGate() ? {} : recentUpdate(); },
 
   /** Every 2 s while the window is open: the now-playing bar, and recently played when the song changes. */
   async tick() {
